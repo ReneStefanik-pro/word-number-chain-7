@@ -32,12 +32,6 @@ Každá tvoja odpoveď je zároveň kľúčom k ďalšej úlohe. Ak stratíš po
 
 <div align="center">
 
-### 🎮 [Launch Game / Spustiť hru](https://github.io)
-
-*Created by [renestefanik-pro](https://github.com) • Feedback and high scores are always welcome!*
-
-</div>
-
 # 🧠 Word & Number Chain: 7 Logic Steps
 
 **One wrong answer breaks the chain. Can you survive all 7 connected riddles?**
@@ -63,4 +57,12 @@ Every single answer is the key to the next puzzle. If you lose focus, the chain 
 * **Words Meet Numbers:** A unique mix of quick math and clever wordplay.
 * **Bilingual Experience:** Play seamlessly in **English** 🇬🇧 or **Slovak** 🇸🇰.
 * **Instant Play:** Designed for quick brain-training sessions anytime, anywhere.
+
+
+### 🎮 [Launch Game / Spustiť hru](https://github.io)
+
+*Created by [renestefanik-pro](https://github.com) • Feedback and high scores are always welcome!*
+
+</div>
+
 
