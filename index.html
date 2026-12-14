@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reťazová reakcia</title>
+<style>
+  /* ===== FARBY A ZÁKLAD ===== */
+  :root{--bg:#0f172a;--surface:#1e293b;--hover:#334155;--border:#475569;--text:#f8fafc;--muted:#94a3b8;--primary:#3b82f6;--success:#22c55e;--warning:#eab308;--danger:#ef4444;--accent:#8b5cf6;--r:12px}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
+  .container{width:100%;max-width:720px}
+  .hidden{display:none!important}
+
+  /* ===== HLAVIČKA A TLAČIDLÁ ===== */
+  header{display:flex;justify-content:space-between;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px;flex-wrap:wrap;gap:12px}
+  header h1{font-size:1.55rem;font-weight:800;background:linear-gradient(90deg,#60a5fa,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  header p{font-size:.85rem;color:var(--muted)}
+  .nav-tabs{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:var(--surface);color:var(--text);border:1px solid var(--border);padding:8px 14px;border-radius:8px;font-size:.875rem;font-weight:600;cursor:pointer}
+  button:hover:not(:disabled){background:var(--hover)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  button.primary,button.active-tab{background:var(--primary);border-color:var(--primary)}
+  button.accent{background:var(--accent);border-color:var(--accent)}
+
+  /* ===== VÝBER ÚLOHY A ŠTART ===== */
+  .sub-nav{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .puzzle-selector{background:var(--surface);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:8px;font-size:.9rem;font-weight:600;flex:1;min-width:220px}
+  .start-banner{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px 20px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .start-label{font-size:.8rem;text-transform:uppercase;color:var(--muted)}
+  .start-value{font-size:1.8rem;font-weight:800;color:#60a5fa;word-break:break-all}
+
+  /* ===== KARTY KROKOV ===== */
+  .chain-list{display:flex;flex-direction:column;gap:12px;margin-bottom:24px}
+  .step-card{background:var(--surface);border:2px solid var(--border);border-radius:var(--r);padding:16px}
+  .step-card.status-correct{border-color:var(--success);background:rgba(34,197,94,.08)}
+  .step-card.status-wrong{border-color:var(--danger);background:rgba(239,68,68,.08)}
+  .step-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:.8rem;color:var(--muted)}
+  .step-badge{font-size:.75rem;font-weight:700;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:var(--bg)}
+  .step-clue{line-height:1.45;margin-bottom:12px}
+  .step-input-row{display:flex;gap:10px}
+  .step-input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:1rem;font-weight:600;outline:none}
+  .step-input:focus{border-color:var(--primary)}
+  .hint-btn{color:var(--warning);border-color:rgba(234,179,8,.4)}
+  .hint-text{margin-top:8px;font-size:.85rem;color:var(--warning);display:none}
+  .feedback-text{margin-top:8px;font-size:.85rem;font-weight:600;display:none}
+  .hint-text.visible,.feedback-text.visible{display:block}
+
+  /* ===== SPODNÝ PANEL, VÝSLEDOK, PRAVIDLÁ, GENERÁTOR ===== */
+  .action-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface);padding:16px;border-radius:var(--r);border:1px solid var(--border);flex-wrap:wrap}
+  .attempts-info{font-size:.9rem;color:var(--muted)}
+  .attempts-dots{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--primary)}
+  .dot.used{background:var(--border)}
+  .result-modal{margin-top:20px;background:var(--surface);border:2px solid var(--primary);border-radius:var(--r);padding:20px;display:none}
+  .result-modal.visible{display:block}
+  .result-modal p{color:var(--muted);margin:8px 0 14px;line-height:1.5}
+  .share-box{background:var(--bg);padding:12px;border-radius:8px;font-family:monospace;margin-bottom:14px;white-space:pre-wrap;border:1px solid var(--border)}
+  .rules-box,.generator-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px}
+  .rules-box{font-size:.9rem;line-height:1.55;color:var(--muted);display:none}
+  .rules-box.visible{display:block}
+  .gen-field label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px;color:var(--muted)}
+  .gen-step-row{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px}
+  .gen-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:8px}
+  @media(min-width:600px){.gen-grid{grid-template-columns:2fr 1fr}}
+  .toast{position:fixed;bottom:20px;right:20px;background:var(--success);color:#052e16;font-weight:700;padding:12px 18px;border-radius:8px;opacity:0;transform:translateY(15px);transition:all .25s;pointer-events:none;z-index:300}
+  .toast.show{opacity:1;transform:translateY(0)}
+
+  /* ===== PREPÍNAČ JAZYKA V HLAVIČKE ===== */
+  /* Prepíše šírku zo .puzzle-selector, aby bol výber jazyka v hlavičke malý */
+  .lang-select{flex:none;min-width:0;padding:8px 10px}
+
+  /* ===== ÚVODNÁ OBRAZOVKA (výber jazyka a nastavenia) ===== */
+  .welcome-overlay{position:fixed;inset:0;background:var(--bg);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+  .welcome-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:28px 24px;text-align:center}
+  .welcome-card h1{font-size:1.8rem;font-weight:800;background:linear-gradient(90deg,#60a5fa,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px}
+  .welcome-card p{color:var(--muted);line-height:1.5;margin-bottom:18px}
+  .lang-label{font-size:.8rem;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .lang-buttons{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+  .lang-btn{padding:14px;font-size:1.05rem}
+  .lang-btn.active{background:var(--primary);border-color:var(--primary)}
+  .play-btn{width:100%;padding:14px;font-size:1.05rem}
+  .welcome-note{font-size:.8rem;color:var(--muted);margin-top:12px}
+</style>
+</head>
+<body>
+
+<!-- ===== ÚVODNÁ OBRAZOVKA: výber jazyka (zobrazí sa pri prvom spustení alebo cez ⚙️) ===== -->
+<div id="welcomeOverlay" class="welcome-overlay hidden">
+  <div class="welcome-card">
+    <h1 data-i18n="gameName"></h1>
+    <p data-i18n="welcomeText"></p>
+    <div class="lang-label" data-i18n="langLabel"></div>
+    <div id="langButtons" class="lang-buttons"></div>
+    <button id="playBtn" class="primary play-btn" data-i18n="playBtn"></button>
+    <div class="welcome-note" data-i18n="langNote"></div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ===== HLAVIČKA: názov, jazyk a prepínanie záložiek ===== -->
+  <header>
+    <div>
+      <h1 data-i18n="gameName"></h1>
+      <p data-i18n="subtitle"></p>
+    </div>
+    <div class="nav-tabs">
+      <select id="langSelect" class="puzzle-selector lang-select" aria-label="Language"></select>
+      <button id="settingsBtn" aria-label="Settings">⚙️</button>
+      <button id="toggleRulesBtn" data-i18n="rules"></button>
+      <button id="tabNumbersBtn" class="active-tab" data-i18n="tabNumbers"></button>
+      <button id="tabWordsBtn" data-i18n="tabWords"></button>
+      <button id="tabGeneratorBtn" class="accent" data-i18n="tabGenerator"></button>
+    </div>
+  </header>
+
+  <!-- ===== PRAVIDLÁ (skryté, kým ich hráč neotvorí) ===== -->
+  <div id="rulesBox" class="rules-box" data-i18n-html="rulesHtml"></div>
+
+  <!-- ===== HERNÁ SEKCIA ===== -->
+  <div id="gameSection">
+    <div class="sub-nav">
+      <select id="puzzleSelect" class="puzzle-selector"></select>
+      <button id="deleteCustomBtn" class="hidden" style="border-color:var(--danger);color:var(--danger)" data-i18n="deleteCustom"></button>
+      <button id="nextPuzzleBtn" data-i18n="nextPuzzle"></button>
+    </div>
+
+    <div class="start-banner">
+      <div>
+        <div class="start-label" data-i18n="startLabel"></div>
+        <div id="puzzleTitle" style="font-size:.95rem;color:var(--muted);margin-top:4px"></div>
+      </div>
+      <div id="startValue" class="start-value"></div>
+    </div>
+
+    <div id="chainList" class="chain-list"></div>
+
+    <div class="action-bar">
+      <div class="attempts-info"><span data-i18n="attemptsLeft"></span> <span id="attemptsDots" class="attempts-dots"></span></div>
+      <div style="display:flex;gap:8px">
+        <button id="resetAttemptBtn" data-i18n="clearFields"></button>
+        <button id="checkBtn" class="primary" data-i18n="check"></button>
+      </div>
+    </div>
+
+    <div id="resultModal" class="result-modal">
+      <h2 id="resultTitle"></h2>
+      <p id="resultDesc"></p>
+      <div id="shareBox" class="share-box"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="copyShareBtn" class="primary" data-i18n="copyResult"></button>
+        <button id="revealBtn" data-i18n="reveal"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GENERÁTOR VLASTNÝCH REŤAZÍ ===== -->
+  <div id="generatorSection" class="generator-box hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+      <div>
+        <h2 style="font-size:1.25rem" data-i18n="genHead"></h2>
+        <p style="font-size:.85rem;color:var(--muted)" data-i18n="genSub"></p>
+      </div>
+      <button id="autoMathGenBtn" type="button" data-i18n="randomBtn"></button>
+    </div>
+
+    <div class="gen-grid">
+      <div class="gen-field"><label for="genTitle" data-i18n="genNameLabel"></label>
+        <input type="text" id="genTitle" class="step-input" style="width:100%" data-i18n-ph="genNamePh"></div>
+      <div class="gen-field"><label for="genStart" data-i18n="genStartLabel"></label>
+        <input type="text" id="genStart" class="step-input" style="width:100%" data-i18n-ph="genStartPh"></div>
+    </div>
+
+    <div class="gen-field" style="margin-bottom:14px">
+      <label for="genCategory" data-i18n="genCatLabel"></label>
+      <select id="genCategory" class="puzzle-selector" style="width:100%">
+        <option value="numbers" data-i18n="catNumbers"></option>
+        <option value="words" data-i18n="catWords"></option>
+      </select>
+    </div>
+
+    <div id="genStepsContainer"></div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+      <button id="saveAndPlayBtn" class="primary" data-i18n="savePlay"></button>
+      <button id="exportLinkBtn" data-i18n="exportLink"></button>
+      <button id="clearGenBtn" data-i18n="clearForm"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- Jazykové balíky: úlohy aj texty rozhrania (súbory musia byť v rovnakom priečinku ako index.html).
+     Nový jazyk pridáš tak, že vytvoríš ulohy_xx.js a pridáš sem ďalší riadok <script>. -->
+<script src="ulohy_sk.js"></script>
+<script src="ulohy_en.js"></script>
+<script>
+/* =====================================================================
+   ČASŤ 1: JAZYKY A PREKLADY
+   Jazykové balíky (JAZYKY.sk, JAZYKY.en ...) sa naplnia súbormi ulohy_xx.js.
+   Hra nikde nemá pevne zadaný text, všetko berie cez funkciu t().
+   ===================================================================== */
+const JAZYKY = window.JAZYKY || {};
+const KOD_JAZYKOV = Object.keys(JAZYKY);
+const PREDVOLENY_JAZYK = "sk"; // záloha, ak chýba preklad alebo jazyk
+let lang = PREDVOLENY_JAZYK;   // aktívny jazyk
+
+// Vráti preklad podľa kľúča a dosadí hodnoty za {zátvorky}; ak chýba, použije slovenčinu
+function t(key, vars) {
+  const aktualny = (JAZYKY[lang] && JAZYKY[lang].ui) || {};
+  const zaloha = (JAZYKY[PREDVOLENY_JAZYK] && JAZYKY[PREDVOLENY_JAZYK].ui) || {};
+  let text = aktualny[key] !== undefined ? aktualny[key] : (zaloha[key] !== undefined ? zaloha[key] : key);
+  if (vars) {
+    // split/join nahradí všetky výskyty bez problémov so špeciálnymi znakmi
+    Object.keys(vars).forEach(k => { text = text.split("{" + k + "}").join(vars[k]); });
+  }
+  return text;
+}
+
+/* =====================================================================
+   ČASŤ 2: STAV HRY A ODKAZY NA PRVKY STRÁNKY
+   ===================================================================== */
+let defaultPuzzles = { numbers: [], words: [] };  // vstavané úlohy aktívneho jazyka
+let customPuzzles = { numbers: [], words: [] };   // vlastné úlohy aktívneho jazyka (localStorage)
+let currentCategory = "numbers"; // aktívna kategória
+let currentIndex = 0;            // poradie aktívnej úlohy v zozname
+let attemptsLeft = 3;            // zostávajúce pokusy
+let gameOver = false;            // true po výhre alebo vyčerpaní pokusov
+let attemptHistory = [];         // riadky emoji pre zdieľanie
+
+const $ = id => document.getElementById(id);
+const chainListEl = $("chainList"), startValueEl = $("startValue"), puzzleTitleEl = $("puzzleTitle");
+const puzzleSelectEl = $("puzzleSelect"), deleteCustomBtn = $("deleteCustomBtn"), attemptsDotsEl = $("attemptsDots");
+const checkBtn = $("checkBtn"), resetAttemptBtn = $("resetAttemptBtn"), resultModal = $("resultModal");
+const resultTitle = $("resultTitle"), resultDesc = $("resultDesc"), shareBox = $("shareBox");
+const tabNumbersBtn = $("tabNumbersBtn"), tabWordsBtn = $("tabWordsBtn"), tabGeneratorBtn = $("tabGeneratorBtn");
+const gameSection = $("gameSection"), generatorSection = $("generatorSection");
+const genStepsContainer = $("genStepsContainer"), toastEl = $("toast");
+const welcomeOverlay = $("welcomeOverlay"), langButtonsEl = $("langButtons"), langSelectEl = $("langSelect");
+
+/* =====================================================================
+   ČASŤ 3: POMOCNÉ FUNKCIE
+   ===================================================================== */
+// Zobrazí krátku správu v rohu obrazovky
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  setTimeout(() => toastEl.classList.remove("show"), 2600);
+}
+
+// Vráti zoznam úloh aktívnej kategórie (vstavané + vlastné)
+function getActivePuzzles() {
+  return [...defaultPuzzles[currentCategory], ...(customPuzzles[currentCategory] || [])];
+}
+
+// Zjednotí text na porovnanie: veľké písmená, bez diakritiky, bez medzier
+function normalizeText(str) {
+  return str
+    .trim()
+    .toUpperCase()
+    .normalize("NFD")
+    // Odstráni diakritiku, aby sa dala odpoveď písať aj bez dĺžňov a mäkčeňov
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "")
+    .replace(",", "."); // desatinná čiarka na bodku
+}
+
+// Ochrana pred vložením HTML z vlastných úloh
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+// Kľúč v localStorage pre vlastné úlohy daného jazyka
+function customKey(code) {
+  return "retazova_custom_puzzles_" + code;
+}
+
+// Uloží vlastné úlohy aktívneho jazyka do localStorage
+function saveCustom() {
+  localStorage.setItem(customKey(lang), JSON.stringify(customPuzzles));
+}
+
+// Načíta vlastné úlohy aktívneho jazyka z localStorage
+function loadCustomPuzzles() {
+  let raw = localStorage.getItem(customKey(lang));
+  // Migrácia: staré úlohy uložené pred pridaním jazykov patria slovenčine
+  if (raw === null && lang === "sk") raw = localStorage.getItem("retazova_custom_puzzles");
+  try {
+    customPuzzles = JSON.parse(raw || '{"numbers":[],"words":[]}');
+  } catch (e) {
+    customPuzzles = { numbers: [], words: [] };
+  }
+  if (!customPuzzles.numbers) customPuzzles.numbers = [];
+  if (!customPuzzles.words) customPuzzles.words = [];
+}
+
+// Prevedie skrátené polia [zadanie, odpoveď, nápoveda] z jazykového balíka na objekty pre hru
+function buildDefaultPuzzles() {
+  const raw = (JAZYKY[lang] && JAZYKY[lang].puzzles) || {};
+  defaultPuzzles = {};
+  ["numbers", "words"].forEach(cat => {
+    defaultPuzzles[cat] = (raw[cat] || []).map(p => ({
+      ...p,
+      steps: p.steps.map(([clue, answer, hint]) => ({ clue, answer, hint }))
+    }));
+  });
+}
+
+/* =====================================================================
+   ČASŤ 4: JAZYK – PREPÍNANIE A PREKRESLENIE TEXTOV
+   ===================================================================== */
+// Doplní texty do všetkých statických prvkov označených data-i18n atribútmi
+function applyStaticTexts() {
+  document.title = t("pageTitle");
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  // data-i18n-html sa používa len pre pravidlá (text z vlastného balíka, nie od hráča)
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  applyGeneratorTexts();
+}
+
+// Nakreslí výber jazyka v hlavičke a tlačidlá jazykov na úvodnej obrazovke
+function renderLanguageControls() {
+  langSelectEl.innerHTML = "";
+  langButtonsEl.innerHTML = "";
+  KOD_JAZYKOV.forEach(code => {
+    const meta = JAZYKY[code].meta || {};
+    const popis = ((meta.vlajka || "") + " " + (meta.nazov || code)).trim();
+
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = popis;
+    langSelectEl.appendChild(opt);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lang-btn" + (code === lang ? " active" : "");
+    btn.textContent = popis;
+    btn.addEventListener("click", () => setLanguage(code));
+    langButtonsEl.appendChild(btn);
+  });
+  langSelectEl.value = lang;
+}
+
+// Nastaví aktívny jazyk: uloží voľbu, načíta úlohy a prekreslí hru (rozohraná hra sa reštartuje)
+function setLanguage(code) {
+  if (!JAZYKY[code]) code = PREDVOLENY_JAZYK;
+  lang = code;
+  localStorage.setItem("retazova_lang", code);
+  document.documentElement.lang = (JAZYKY[code].meta && JAZYKY[code].meta.htmlLang) || code;
+  buildDefaultPuzzles();
+  loadCustomPuzzles();
+  currentIndex = 0; // úlohy sú v inom jazyku, takže začíname od prvej
+  applyStaticTexts();
+  renderLanguageControls();
+  loadPuzzle();
+}
+
+// Zistí jazyk zariadenia; ak ho hra nemá, vráti predvolený jazyk
+function detectDeviceLang() {
+  const kod = (navigator.language || "").slice(0, 2).toLowerCase();
+  return JAZYKY[kod] ? kod : PREDVOLENY_JAZYK;
+}
+
+/* =====================================================================
+   ČASŤ 5: VYKRESLENIE HRY
+   ===================================================================== */
+// Nakreslí bodky zostávajúcich pokusov
+function renderDots() {
+  attemptsDotsEl.innerHTML = "";
+  for (let i = 0; i < 3; i++) {
+    const dot = document.createElement("span");
+    dot.className = "dot" + (i >= attemptsLeft ? " used" : "");
+    attemptsDotsEl.appendChild(dot);
+  }
+}
+
+// Naplní rozbaľovací zoznam úloh
+function populateSelect() {
+  const list = getActivePuzzles();
+  puzzleSelectEl.innerHTML = "";
+  list.forEach((p, idx) => {
+    const opt = document.createElement("option");
+    opt.value = idx;
+    opt.textContent = (p.isCustom ? "★ " : "") + p.title;
+    puzzleSelectEl.appendChild(opt);
+  });
+  if (currentIndex >= list.length) currentIndex = 0;
+  puzzleSelectEl.value = currentIndex;
+}
+
+// Načíta vybranú úlohu: vynuluje pokusy a vykreslí 7 kariet krokov
+function loadPuzzle() {
+  populateSelect();
+  const puzzle = getActivePuzzles()[currentIndex];
+
+  attemptsLeft = 3;
+  gameOver = false;
+  attemptHistory = [];
+  resultModal.classList.remove("visible");
+  renderDots();
+
+  // Ak je kategória v tomto jazyku prázdna, hra zobrazí len správu a zamkne tlačidlá
+  if (!puzzle) {
+    chainListEl.innerHTML = `<div class="step-card"><div class="step-clue">${escapeHtml(t("noPuzzles"))}</div></div>`;
+    startValueEl.textContent = "";
+    puzzleTitleEl.textContent = "";
+    checkBtn.disabled = true;
+    resetAttemptBtn.disabled = true;
+    deleteCustomBtn.classList.add("hidden");
+    return;
+  }
+
+  checkBtn.disabled = false;
+  resetAttemptBtn.disabled = false;
+  deleteCustomBtn.classList.toggle("hidden", !puzzle.isCustom); // mazať sa dajú len vlastné
+
+  startValueEl.textContent = puzzle.start;
+  puzzleTitleEl.textContent = puzzle.title;
+
+  chainListEl.innerHTML = "";
+  puzzle.steps.forEach((step, idx) => {
+    const card = document.createElement("div");
+    card.className = "step-card";
+    card.id = `step-card-${idx}`;
+    card.innerHTML = `
+      <div class="step-header">
+        <span class="step-badge">${t("stepBadge", { n: idx + 1 })}</span>
+        <span>${idx === 0 ? t("inputStart", { v: escapeHtml(puzzle.start) }) : t("inputPrev", { n: idx })}</span>
+      </div>
+      <div class="step-clue">${escapeHtml(step.clue)}</div>
+      <div class="step-input-row">
+        <input type="text" class="step-input" id="input-${idx}" placeholder="${t("stepPlaceholder", { n: idx + 1 })}" autocomplete="off">
+        <button type="button" class="hint-btn" onclick="toggleHint(${idx})">${t("hintBtn")}</button>
+      </div>
+      <div class="hint-text" id="hint-${idx}">${escapeHtml(step.hint || t("noHint"))}</div>
+      <div class="feedback-text" id="feedback-${idx}"></div>`;
+    chainListEl.appendChild(card);
+
+    // Enter presunie kurzor na ďalšie pole, v poslednom poli overí reťaz
+    card.querySelector("input").addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      if (idx < 6) $(`input-${idx + 1}`).focus();
+      else evaluateChain();
+    });
+  });
+}
+
+// Zobrazí alebo skryje nápovedu pri danom kroku
+window.toggleHint = function (idx) {
+  $(`hint-${idx}`).classList.toggle("visible");
+};
+
+/* =====================================================================
+   ČASŤ 6: VYHODNOTENIE REŤAZE
+   ===================================================================== */
+// Skontroluje všetkých 7 odpovedí, zafarbí karty a odpočíta pokus
+function evaluateChain() {
+  if (gameOver) return;
+  const puzzle = getActivePuzzles()[currentIndex];
+  if (!puzzle) return;
+
+  // Ak je niektoré pole prázdne, pokus sa neodpočíta
+  const hasEmpty = puzzle.steps.some((_, i) => $(`input-${i}`).value.trim() === "");
+  if (hasEmpty) { showToast(t("fillAll")); return; }
+
+  let allCorrect = true;
+  let firstErrorIndex = -1; // prvý zlý krok (pôvod chyby)
+  const rowEmojis = [];
+
+  puzzle.steps.forEach((step, idx) => {
+    const cardEl = $(`step-card-${idx}`), feedbackEl = $(`feedback-${idx}`);
+    const ok = normalizeText($(`input-${idx}`).value) === normalizeText(step.answer);
+    cardEl.classList.remove("status-correct", "status-wrong");
+    feedbackEl.classList.add("visible");
+
+    if (ok) {
+      cardEl.classList.add("status-correct");
+      feedbackEl.style.color = "var(--success)";
+      feedbackEl.textContent = t("correct");
+      rowEmojis.push("🟩");
+    } else {
+      allCorrect = false;
+      if (firstErrorIndex === -1) firstErrorIndex = idx;
+      cardEl.classList.add("status-wrong");
+      feedbackEl.style.color = "var(--danger)";
+      // Kroky za prvou chybou môžu byť zlé len kvôli preneseniu chyby
+      feedbackEl.textContent = idx === firstErrorIndex
+        ? t("wrongFirst")
+        : t("wrongAfter", { n: firstErrorIndex + 1 });
+      rowEmojis.push("🟥");
+    }
+  });
+
+  attemptHistory.push(rowEmojis.join(""));
+  attemptsLeft--;
+  renderDots();
+
+  if (allCorrect || attemptsLeft <= 0) {
+    gameOver = true;
+    lockInputs();
+    showEndModal(allCorrect, puzzle);
+  }
+}
+
+// Zamkne polia a tlačidlá po skončení hry
+function lockInputs() {
+  checkBtn.disabled = true;
+  resetAttemptBtn.disabled = true;
+  for (let i = 0; i < 7; i++) $(`input-${i}`).disabled = true;
+}
+
+// Ukáže výsledok hry a text na zdieľanie
+function showEndModal(won, puzzle) {
+  resultModal.classList.add("visible");
+  const used = 3 - attemptsLeft;
+  if (won) {
+    resultTitle.textContent = t("winTitle");
+    resultTitle.style.color = "var(--success)";
+    resultDesc.textContent = t("winDesc", { used: used, answer: puzzle.steps[6].answer });
+  } else {
+    resultTitle.textContent = t("loseTitle");
+    resultTitle.style.color = "var(--danger)";
+    resultDesc.textContent = t("loseDesc");
+  }
+  // Text na zdieľanie sa skladá z jazykovej šablóny; \n je zalomenie riadku
+  shareBox.textContent = t("shareText", {
+    title: puzzle.title,
+    score: won ? used : "X",
+    rows: attemptHistory.join("\n")
+  });
+}
+
+/* =====================================================================
+   ČASŤ 7: GENERÁTOR VLASTNÝCH REŤAZÍ
+   ===================================================================== */
+// Vytvorí formulár so 7 riadkami (zadanie, odpoveď, nápoveda); texty dopĺňa applyGeneratorTexts()
+function initGeneratorForm() {
+  genStepsContainer.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const row = document.createElement("div");
+    row.className = "gen-step-row";
+    row.innerHTML = `
+      <div id="gen-label-${i}" style="font-size:.8rem;font-weight:700;color:#60a5fa;margin-bottom:8px"></div>
+      <div class="gen-grid">
+        <input type="text" id="gen-clue-${i}" class="step-input">
+        <input type="text" id="gen-ans-${i}" class="step-input">
+      </div>
+      <input type="text" id="gen-hint-${i}" class="step-input" style="width:100%;font-size:.85rem">`;
+    genStepsContainer.appendChild(row);
+  }
+}
+
+// Doplní jazykové texty do formulára generátora (hodnoty, ktoré hráč napísal, zostanú zachované)
+function applyGeneratorTexts() {
+  for (let i = 0; i < 7; i++) {
+    const label = $(`gen-label-${i}`);
+    if (!label) continue; // formulár ešte nebol vytvorený
+    label.textContent = t("genStepLabel", { n: i + 1 });
+    $(`gen-clue-${i}`).placeholder = t("genCluePh", { n: i + 1 });
+    $(`gen-ans-${i}`).placeholder = t("genAnsPh");
+    $(`gen-hint-${i}`).placeholder = t("genHintPh");
+  }
+}
+
+// Vygeneruje náhodnú číselnú reťaz do formulára (operácie berie z jazykového balíka)
+function generateRandomMathChain() {
+  const generator = (JAZYKY[lang] && JAZYKY[lang].generator) || JAZYKY[PREDVOLENY_JAZYK].generator;
+  const sada = generator.ops;
+  const startNum = Math.floor(Math.random() * 15) + 4; // štart 4 až 18
+  let current = startNum;
+
+  // Vypočíta výsledok operácie podľa jej typu (add, sub, mul)
+  const vypocitaj = (op, n) => op.typ === "add" ? n + op.hodnota : op.typ === "sub" ? n - op.hodnota : n * op.hodnota;
+  // Dosadí čísla do textu nápovedy na miesta {n} (vstup) a {r} (výsledok)
+  const dosad = (text, n, r) => text.split("{n}").join(n).split("{r}").join(r);
+  // Pripraví krok: zadanie, výsledok a nápovedu
+  const priprav = (op, n) => {
+    const r = vypocitaj(op, n);
+    return { clue: op.zadanie, ans: r, hint: dosad(op.napoveda, n, r) };
+  };
+
+  // Postupne vyberá 7 operácií tak, aby výsledok ostal kladný a nie príliš veľký
+  const chosen = [];
+  for (let i = 0; i < 7; i++) {
+    const options = [...sada]
+      .sort(() => Math.random() - 0.5)
+      .map(op => priprav(op, current))
+      .filter(r => r.ans >= 1 && r.ans <= 500);
+    const res = options[0] || priprav(sada[0], current); // záloha: prvá operácia zo zoznamu
+    chosen.push(res);
+    current = res.ans;
+  }
+
+  $("genTitle").value = t("randomTitle", { start: startNum });
+  $("genStart").value = String(startNum);
+  $("genCategory").value = "numbers";
+  chosen.forEach((res, idx) => {
+    $(`gen-clue-${idx}`).value = res.clue;
+    $(`gen-ans-${idx}`).value = String(res.ans);
+    $(`gen-hint-${idx}`).value = res.hint;
+  });
+  showToast(t("toastRandom"));
+}
+
+// Prečíta formulár a vráti hotovú úlohu (alebo null, ak niečo chýba)
+function readGeneratorData() {
+  const title = $("genTitle").value.trim() || t("defaultTitle");
+  const start = $("genStart").value.trim();
+  const category = $("genCategory").value;
+  if (!start) { alert(t("needStart")); return null; }
+
+  const steps = [];
+  for (let i = 0; i < 7; i++) {
+    const clue = $(`gen-clue-${i}`).value.trim();
+    const answer = $(`gen-ans-${i}`).value.trim();
+    const hint = $(`gen-hint-${i}`).value.trim();
+    if (!clue || !answer) { alert(t("needStep", { n: i + 1 })); return null; }
+    steps.push({ clue, answer, hint: hint || t("defaultHint") });
+  }
+  // Pole lang sa uloží, aby sa zdieľaná úloha otvorila vo správnom jazyku
+  return { id: "custom-" + Date.now(), title, start, category, lang, isCustom: true, steps };
+}
+
+/* =====================================================================
+   ČASŤ 8: PREPÍNANIE ZÁLOŽIEK
+   ===================================================================== */
+// Prepne medzi číselnými, slovnými úlohami a generátorom (keepIndex zachová vybranú úlohu)
+function switchTab(tab, keepIndex) {
+  [tabNumbersBtn, tabWordsBtn, tabGeneratorBtn].forEach(b => b.classList.remove("active-tab"));
+  if (tab === "generator") {
+    tabGeneratorBtn.classList.add("active-tab");
+    gameSection.classList.add("hidden");
+    generatorSection.classList.remove("hidden");
+  } else {
+    currentCategory = tab;
+    if (!keepIndex) currentIndex = 0;
+    (tab === "numbers" ? tabNumbersBtn : tabWordsBtn).classList.add("active-tab");
+    generatorSection.classList.add("hidden");
+    gameSection.classList.remove("hidden");
+    loadPuzzle();
+  }
+}
+
+/* =====================================================================
+   ČASŤ 9: UDALOSTI TLAČIDIEL
+   ===================================================================== */
+checkBtn.addEventListener("click", evaluateChain);
+
+// Vymaže vpísané odpovede a farby (pokusy sa nevracajú)
+resetAttemptBtn.addEventListener("click", () => {
+  for (let i = 0; i < 7; i++) {
+    $(`input-${i}`).value = "";
+    $(`step-card-${i}`).classList.remove("status-correct", "status-wrong");
+    $(`feedback-${i}`).classList.remove("visible");
+  }
+});
+
+// Ďalšia úloha v poradí (po poslednej späť na prvú)
+$("nextPuzzleBtn").addEventListener("click", () => {
+  const pocet = getActivePuzzles().length;
+  if (!pocet) return; // prázdna kategória
+  currentIndex = (currentIndex + 1) % pocet;
+  loadPuzzle();
+});
+
+puzzleSelectEl.addEventListener("change", e => {
+  currentIndex = parseInt(e.target.value, 10);
+  loadPuzzle();
+});
+
+// Zmaže aktívnu vlastnú úlohu
+deleteCustomBtn.addEventListener("click", () => {
+  const puzzle = getActivePuzzles()[currentIndex];
+  if (!puzzle || !puzzle.isCustom) return;
+  customPuzzles[currentCategory] = customPuzzles[currentCategory].filter(p => p.id !== puzzle.id);
+  saveCustom();
+  currentIndex = 0;
+  showToast(t("customDeleted"));
+  loadPuzzle();
+});
+
+tabNumbersBtn.addEventListener("click", () => switchTab("numbers"));
+tabWordsBtn.addEventListener("click", () => switchTab("words"));
+tabGeneratorBtn.addEventListener("click", () => switchTab("generator"));
+$("toggleRulesBtn").addEventListener("click", () => $("rulesBox").classList.toggle("visible"));
+
+$("copyShareBtn").addEventListener("click", () => {
+  navigator.clipboard.writeText(shareBox.textContent);
+  showToast(t("resultCopied"));
+});
+
+// Vyplní správne odpovede do všetkých polí
+$("revealBtn").addEventListener("click", () => {
+  getActivePuzzles()[currentIndex].steps.forEach((step, idx) => {
+    $(`input-${idx}`).value = step.answer;
+    const fb = $(`feedback-${idx}`);
+    fb.style.color = "#60a5fa";
+    fb.textContent = t("revealed", { answer: step.answer });
+    fb.classList.add("visible");
+  });
+});
+
+$("autoMathGenBtn").addEventListener("click", generateRandomMathChain);
+
+$("clearGenBtn").addEventListener("click", () => {
+  $("genTitle").value = "";
+  $("genStart").value = "";
+  initGeneratorForm();
+  applyGeneratorTexts(); // nový formulár potrebuje znova jazykové texty
+});
+
+// Uloží novú úlohu a hneď ju spustí
+$("saveAndPlayBtn").addEventListener("click", () => {
+  const p = readGeneratorData();
+  if (!p) return;
+  if (!customPuzzles[p.category]) customPuzzles[p.category] = [];
+  customPuzzles[p.category].push(p);
+  saveCustom();
+
+  currentCategory = p.category;
+  tabNumbersBtn.classList.toggle("active-tab", currentCategory === "numbers");
+  tabWordsBtn.classList.toggle("active-tab", currentCategory === "words");
+  tabGeneratorBtn.classList.remove("active-tab");
+  generatorSection.classList.add("hidden");
+  gameSection.classList.remove("hidden");
+
+  currentIndex = getActivePuzzles().length - 1;
+  loadPuzzle();
+  showToast(t("savedPlay"));
+});
+
+// Vytvorí odkaz s úlohou zakódovanou v adrese (časť za #)
+$("exportLinkBtn").addEventListener("click", () => {
+  const p = readGeneratorData();
+  if (!p) return;
+  const encoded = btoa(encodeURIComponent(JSON.stringify(p)));
+  navigator.clipboard.writeText(window.location.href.split("#")[0] + "#puzzle=" + encoded);
+  showToast(t("linkCopied"));
+});
+
+// Výber jazyka v hlavičke
+langSelectEl.addEventListener("change", e => setLanguage(e.target.value));
+
+// Tlačidlo ⚙️ znovu otvorí úvodnú obrazovku s nastaveniami
+$("settingsBtn").addEventListener("click", () => welcomeOverlay.classList.remove("hidden"));
+
+// Tlačidlo Hrať zavrie úvodnú obrazovku a zapamätá si, že už bola zobrazená
+$("playBtn").addEventListener("click", () => {
+  localStorage.setItem("retazova_uvod_hotovo", "1");
+  welcomeOverlay.classList.add("hidden");
+});
+
+/* =====================================================================
+   ČASŤ 10: ZDIEĽANÁ ÚLOHA Z ODKAZU
+   ===================================================================== */
+// Prečíta úlohu z adresy (#puzzle=...) a vráti ju, alebo null, ak je neplatná
+function readSharedPuzzle() {
+  if (!window.location.hash.startsWith("#puzzle=")) return null;
+  try {
+    const puzzle = JSON.parse(decodeURIComponent(atob(window.location.hash.replace("#puzzle=", ""))));
+    if (!puzzle || !puzzle.steps || puzzle.steps.length !== 7) return null;
+    return puzzle;
+  } catch (e) {
+    console.error("Nepodarilo sa načítať úlohu z odkazu", e);
+    return null;
+  }
+}
+
+// Uloží zdieľanú úlohu medzi vlastné úlohy aktívneho jazyka (len raz) a nastaví ju ako aktívnu
+function importSharedPuzzle(puzzle) {
+  const cat = puzzle.category === "words" ? "words" : "numbers";
+  if (!customPuzzles[cat]) customPuzzles[cat] = [];
+
+  // Ak rovnaká úloha už existuje, nepridá sa znova
+  const stepsJson = JSON.stringify(puzzle.steps);
+  let found = customPuzzles[cat].find(p => p.title === puzzle.title && p.start === puzzle.start && JSON.stringify(p.steps) === stepsJson);
+  if (!found) {
+    puzzle.isCustom = true;
+    puzzle.id = "shared-" + Date.now();
+    puzzle.lang = lang;
+    customPuzzles[cat].push(puzzle);
+    saveCustom();
+    found = puzzle;
+  }
+  currentCategory = cat;
+  currentIndex = getActivePuzzles().findIndex(p => p.id === found.id);
+  history.replaceState(null, null, " ");
+  showToast(t("sharedLoaded"));
+}
+
+/* =====================================================================
+   ČASŤ 11: SPUSTENIE HRY
+   ===================================================================== */
+const sharedPuzzle = readSharedPuzzle();
+
+// Poradie výberu jazyka: jazyk zdieľanej úlohy, potom uložená voľba, potom jazyk zariadenia
+let startLang = (sharedPuzzle && JAZYKY[sharedPuzzle.lang]) ? sharedPuzzle.lang
+  : (localStorage.getItem("retazova_lang") || detectDeviceLang());
+
+initGeneratorForm();
+setLanguage(startLang);
+if (sharedPuzzle) importSharedPuzzle(sharedPuzzle);
+// keepIndex = true, aby sa po načítaní zdieľanej úlohy neprepísala vybraná úloha
+switchTab(currentCategory, true);
+
+// Úvodná obrazovka sa ukáže len pri prvom spustení (nie pri otvorení zdieľaného odkazu)
+if (!sharedPuzzle && !localStorage.getItem("retazova_uvod_hotovo")) {
+  welcomeOverlay.classList.remove("hidden");
+}
+</script>
+
+<!-- Počítadlo návštev GoatCounter (štatistiky návštevnosti) -->
+<script data-goatcounter="https://renestefanik.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
