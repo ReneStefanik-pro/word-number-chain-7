@@ -217,8 +217,11 @@ function t(key, vars) {
 let aktualnyDatumObj = new Date();
 
 async function syncServerDate() {
+  // Po 3 sekundách požiadavku zrušíme, aby štart nezamrzol
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
   try {
-    const res = await fetch("https://timeapi.io/api/Time/current/zone?timeZone=Europe/Bratislava", { cache: "no-store" });
+    const res = await fetch("https://timeapi.io/api/Time/current/zone?timeZone=Europe/Bratislava", { cache: "no-store", signal: ctrl.signal });
     if (res.ok) {
       const data = await res.json();
       aktualnyDatumObj = new Date(data.year, data.month - 1, data.day);
@@ -226,6 +229,7 @@ async function syncServerDate() {
   } catch (e) {
     aktualnyDatumObj = new Date();
   }
+  clearTimeout(timer);
   updateDateBadge();
 }
 
@@ -301,6 +305,7 @@ let currentIndex = 0;
 let attemptsLeft = 3;
 let gameOver = false;
 let attemptHistory = [];
+let checked = null; // naposledy skontrolované odpovede
 
 const $ = id => document.getElementById(id);
 const chainListEl = $("chainList"), startValueEl = $("startValue"), puzzleTitleEl = $("puzzleTitle");
@@ -321,12 +326,22 @@ function showToast(msg) {
   setTimeout(() => toastEl.classList.remove("show"), 2600);
 }
 
+// Skopíruje text; ak to prehliadač nedovolí, ukáže ho na ručné skopírovanie
+async function copyText(text, okKey) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(t(okKey));
+  } catch (e) {
+    window.prompt("Ctrl+C / ⌘C", text);
+  }
+}
+
 function getActivePuzzles() {
   return [...defaultPuzzles[currentCategory], ...(customPuzzles[currentCategory] || [])];
 }
 
 function normalizeText(str) {
-  return str
+  return String(str) // odpoveď v dátach môže byť aj číslo
     .trim()
     .toUpperCase()
     .normalize("NFD")
@@ -357,6 +372,7 @@ function loadCustomPuzzles() {
   } catch (e) {
     customPuzzles = { numbers: [], words: [] };
   }
+  if (!customPuzzles) customPuzzles = {};
   if (!customPuzzles.numbers) customPuzzles.numbers = [];
   if (!customPuzzles.words) customPuzzles.words = [];
 }
@@ -368,13 +384,17 @@ async function buildDefaultPuzzles() {
   const monthData = await loadMonthData(lang, monthStr);
   const fallback = (JAZYKY[lang] && JAZYKY[lang].puzzles) || { numbers: [], words: [] };
 
+  // Úloha je platná, len ak má kroky so zadaním a odpoveďou
+  const jePlatna = p => p && Array.isArray(p.steps) && p.steps.length > 0 &&
+    p.steps.every(k => Array.isArray(k) && k.length >= 2);
+  // Vyberie dnešné úlohy a úlohy bez dátumu
+  const dnesne = list => (list || []).filter(p => jePlatna(p) && (!p.date || p.date === todayKey));
+
   defaultPuzzles = {};
   ["numbers", "words"].forEach(cat => {
-    const list = (monthData[cat] && monthData[cat].length > 0) ? monthData[cat] : (fallback[cat] || []);
-    const hasDates = list.some(p => p.date);
-    const unlockedList = hasDates ? list.filter(p => p.date === todayKey) : list;
-
-    defaultPuzzles[cat] = unlockedList.map(p => ({
+    let list = dnesne(monthData[cat]);
+    if (!list.length) list = dnesne(fallback[cat]); // záloha, keď pre dnešok nič nie je
+    defaultPuzzles[cat] = list.map(p => ({
       ...p,
       steps: p.steps.map(([clue, answer, hint]) => ({ clue, answer, hint }))
     }));
@@ -415,7 +435,7 @@ function renderLanguageControls() {
 }
 
 async function setLanguage(code) {
-  if (!JAZYKY[code]) code = PREDVOLENY_JAZYK;
+  if (!JAZYKY[code]) code = JAZYKY[PREDVOLENY_JAZYK] ? PREDVOLENY_JAZYK : KOD_JAZYKOV[0];
   lang = code;
   localStorage.setItem("retazova_lang", code);
   document.documentElement.lang = (JAZYKY[code].meta && JAZYKY[code].meta.htmlLang) || code;
@@ -505,10 +525,12 @@ function loadPuzzle() {
 
     card.querySelector("input").addEventListener("keydown", e => {
       if (e.key !== "Enter") return;
-      if (idx < 6) $(`input-${idx + 1}`).focus();
+      if (idx < puzzle.steps.length - 1) $(`input-${idx + 1}`).focus();
       else evaluateChain();
     });
+    card.querySelector("input").addEventListener("input", saveState);
   });
+  restoreState(puzzle);
 }
 
 window.toggleHint = function (idx) {
@@ -518,6 +540,38 @@ window.toggleHint = function (idx) {
 /* =====================================================================
    ČASŤ 7: VYHODNOTENIE REŤAZE
    ===================================================================== */
+// Vytvorí kľúč, pod ktorým sa ukladá rozohraná úloha
+function stateKey(p) {
+  return "retazova_stav_" + JSON.stringify([lang, currentCategory, p.date || "", p.title, p.start]);
+}
+
+// Uloží pokusy, históriu a vyplnené polia aktuálnej úlohy
+function saveState() {
+  const p = getActivePuzzles()[currentIndex];
+  if (!p) return;
+  const vals = [...chainListEl.querySelectorAll("input")].map(el => el.value);
+  localStorage.setItem(stateKey(p), JSON.stringify({ attemptsLeft, gameOver, attemptHistory, vals, checked }));
+}
+
+// Obnoví uložený stav po prepnutí úlohy alebo obnovení stránky
+function restoreState(p) {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(stateKey(p))); } catch (e) {}
+  checked = null;
+  if (!st) return;
+  attemptsLeft = st.attemptsLeft;
+  attemptHistory = st.attemptHistory;
+  gameOver = st.gameOver;
+  checked = st.checked;
+  if (checked) markSteps(p, checked); // farby podľa naposledy skontrolovaných odpovedí
+  st.vals.forEach((v, i) => { const el = $(`input-${i}`); if (el) el.value = v; });
+  renderDots();
+  if (gameOver) {
+    lockInputs();
+    showEndModal(p.steps.every((k, i) => normalizeText((checked || [])[i] || "") === normalizeText(k.answer)), p);
+  }
+}
+
 function evaluateChain() {
   if (gameOver) return;
   const puzzle = getActivePuzzles()[currentIndex];
@@ -526,13 +580,30 @@ function evaluateChain() {
   const hasEmpty = puzzle.steps.some((_, i) => $(`input-${i}`).value.trim() === "");
   if (hasEmpty) { showToast(t("fillAll")); return; }
 
+  checked = puzzle.steps.map((_, i) => $(`input-${i}`).value);
+  const { allCorrect, rows } = markSteps(puzzle, checked);
+
+  attemptHistory.push(rows);
+  attemptsLeft--;
+  renderDots();
+
+  if (allCorrect || attemptsLeft <= 0) {
+    gameOver = true;
+    lockInputs();
+    showEndModal(allCorrect, puzzle);
+  }
+  saveState();
+}
+
+// Zafarbí kroky podľa zadaných odpovedí a vráti výsledok
+function markSteps(puzzle, answers) {
   let allCorrect = true;
   let firstErrorIndex = -1;
   const rowEmojis = [];
 
   puzzle.steps.forEach((step, idx) => {
     const cardEl = $(`step-card-${idx}`), feedbackEl = $(`feedback-${idx}`);
-    const ok = normalizeText($(`input-${idx}`).value) === normalizeText(step.answer);
+    const ok = normalizeText(answers[idx] || "") === normalizeText(step.answer);
     cardEl.classList.remove("status-correct", "status-wrong");
     feedbackEl.classList.add("visible");
 
@@ -553,21 +624,13 @@ function evaluateChain() {
     }
   });
 
-  attemptHistory.push(rowEmojis.join(""));
-  attemptsLeft--;
-  renderDots();
-
-  if (allCorrect || attemptsLeft <= 0) {
-    gameOver = true;
-    lockInputs();
-    showEndModal(allCorrect, puzzle);
-  }
+  return { allCorrect, rows: rowEmojis.join("") };
 }
 
 function lockInputs() {
   checkBtn.disabled = true;
   resetAttemptBtn.disabled = true;
-  for (let i = 0; i < 7; i++) $(`input-${i}`).disabled = true;
+  chainListEl.querySelectorAll("input").forEach(el => { el.disabled = true; });
 }
 
 function showEndModal(won, puzzle) {
@@ -576,7 +639,7 @@ function showEndModal(won, puzzle) {
   if (won) {
     resultTitle.textContent = t("winTitle");
     resultTitle.style.color = "var(--success)";
-    resultDesc.textContent = t("winDesc", { used: used, answer: puzzle.steps[6].answer });
+    resultDesc.textContent = t("winDesc", { used: used, answer: puzzle.steps[puzzle.steps.length - 1].answer });
   } else {
     resultTitle.textContent = t("loseTitle");
     resultTitle.style.color = "var(--danger)";
@@ -585,8 +648,7 @@ function showEndModal(won, puzzle) {
   shareBox.textContent = t("shareText", {
     title: puzzle.title,
     score: won ? used : "X",
-    rows: attemptHistory.join("
-")
+    rows: attemptHistory.join("\n")
   });
 }
 
@@ -694,11 +756,11 @@ function switchTab(tab, keepIndex) {
 checkBtn.addEventListener("click", evaluateChain);
 
 resetAttemptBtn.addEventListener("click", () => {
-  for (let i = 0; i < 7; i++) {
-    $(`input-${i}`).value = "";
-    $(`step-card-${i}`).classList.remove("status-correct", "status-wrong");
-    $(`feedback-${i}`).classList.remove("visible");
-  }
+  chainListEl.querySelectorAll("input").forEach(el => { el.value = ""; });
+  chainListEl.querySelectorAll(".step-card").forEach(el => el.classList.remove("status-correct", "status-wrong"));
+  chainListEl.querySelectorAll(".feedback-text").forEach(el => el.classList.remove("visible"));
+  checked = null; // po vyčistení sa farby po obnovení nevrátia
+  saveState();
 });
 
 $("nextPuzzleBtn").addEventListener("click", () => {
@@ -729,8 +791,7 @@ tabGeneratorBtn.addEventListener("click", () => switchTab("generator"));
 $("toggleRulesBtn").addEventListener("click", () => $("rulesBox").classList.toggle("visible"));
 
 $("copyShareBtn").addEventListener("click", () => {
-  navigator.clipboard.writeText(shareBox.textContent);
-  showToast(t("resultCopied"));
+  copyText(shareBox.textContent, "resultCopied");
 });
 
 $("revealBtn").addEventListener("click", () => {
@@ -775,8 +836,7 @@ $("exportLinkBtn").addEventListener("click", () => {
   const p = readGeneratorData();
   if (!p) return;
   const encoded = btoa(encodeURIComponent(JSON.stringify(p)));
-  navigator.clipboard.writeText(window.location.href.split("#")[0] + "#puzzle=" + encoded);
-  showToast(t("linkCopied"));
+  copyText(window.location.href.split("#")[0] + "#puzzle=" + encoded, "linkCopied");
 });
 
 langSelectEl.addEventListener("change", e => setLanguage(e.target.value));
@@ -826,6 +886,11 @@ function importSharedPuzzle(puzzle) {
    ČASŤ 11: SPUSTENIE HRY
    ===================================================================== */
 async function initApp() {
+  // Bez jazykových súborov hra nemá texty, preto to oznámime a skončíme
+  if (!KOD_JAZYKOV.length) {
+    chainListEl.textContent = "Nenačítali sa jazykové súbory (ulohy_sk.js, ulohy_en.js).";
+    return;
+  }
   const sharedPuzzle = readSharedPuzzle();
   let startLang = (sharedPuzzle && JAZYKY[sharedPuzzle.lang]) ? sharedPuzzle.lang
     : (localStorage.getItem("retazova_lang") || detectDeviceLang());
