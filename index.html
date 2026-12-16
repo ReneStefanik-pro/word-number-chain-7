@@ -281,14 +281,21 @@ async function loadMonthData(langCode, monthStr) {
   const part1 = window.SLOVNE_CASTI[`${mainKey}_1`] || [];
   const part2 = window.SLOVNE_CASTI[`${mainKey}_2`] || [];
   const part3 = window.SLOVNE_CASTI[`${mainKey}_3`] || [];
-
-  const combinedWords = [
+  
+    const combinedWords = [
     ...(mainData.words || []),
     ...part1,
     ...part2,
     ...part3
-  ];
-
+  ].map(item => ({
+    ...item,
+    steps: (item.steps || []).map(s => [
+      s[0].replace(/(1 písmeno)\s*\([^)]+\):/, "$1:"),
+      s[1],
+      s[2]
+    ])
+  }));
+  
   return {
     numbers: mainData.numbers || [],
     words: combinedWords
