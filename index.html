@@ -265,17 +265,17 @@ function loadScriptFile(src) {
   });
 }
 
-// Načíta hlavný mesačný súbor (sk_01.js, vedľa index.html) a prípadné rozdelené časti slov (01_1.js, 01_2.js, 01_3.js)
+// Načíta hlavný mesačný súbor (data/sk/sk_01.js) a prípadné rozdelené časti slov (01_1.js, 01_2.js, 01_3.js)
 async function loadMonthData(langCode, monthStr) {
   const mainKey = `${langCode}_${monthStr}`;
-  await loadScriptFile(`${langCode}_${monthStr}.js`);
+  await loadScriptFile(`data/${langCode}/${langCode}_${monthStr}.js`);
   const mainData = window.DENNE_ULOHY[mainKey] || { numbers: [], words: [] };
 
   // Paralelne načíta všetky 3 časti slovných úloh (ak existujú)
   await Promise.all([
-    loadScriptFile(`${monthStr}_1.js`),
-    loadScriptFile(`${monthStr}_2.js`),
-    loadScriptFile(`${monthStr}_3.js`)
+    loadScriptFile(`data/${langCode}/${monthStr}_1.js`),
+    loadScriptFile(`data/${langCode}/${monthStr}_2.js`),
+    loadScriptFile(`data/${langCode}/${monthStr}_3.js`)
   ]);
 
   const part1 = window.SLOVNE_CASTI[`${mainKey}_1`] || [];
